@@ -115,6 +115,48 @@ const [newAlertTitle, setNewAlertTitle] = useState("");
 const [newAlertMessage, setNewAlertMessage] = useState("");
 const [newAlertSeverity, setNewAlertSeverity] = useState("Medium");
 
+const handleAddDevice = async () => {
+  if (!newDeviceName.trim() || !newDeviceIP.trim()) {
+    setAddDeviceError("Please enter device name and IP address.");
+    return;
+  }
+
+  try {
+    setIsAddingDevice(true);
+    setAddDeviceError("");
+
+    const response = await fetch(`${API_BASE_URL}/api/devices`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        device_name: newDeviceName.trim(),
+        ip_address: newDeviceIP.trim(),
+        device_type: newDeviceType,
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.error || data.message || "Failed to add device.");
+    }
+
+    setNewDeviceName("");
+    setNewDeviceIP("");
+    setNewDeviceType("Workstation");
+
+    await fetchDevices();
+
+  } catch (error) {
+    setAddDeviceError(error.message || "Something went wrong.");
+  } finally {
+    setIsAddingDevice(false);
+  }
+};
+
+
 const [discoveredDevices, setDiscoveredDevices] = useState([]);
 const [networkScanTime, setNetworkScanTime] = useState("");
 const [isNetworkScanning, setIsNetworkScanning] = useState(false);
