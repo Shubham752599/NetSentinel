@@ -6,7 +6,8 @@ import {
   Activity, Globe, ArrowUpRight, Menu, X
 } from "lucide-react";
 import "./App.css";
-
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "https://netsentinel-backend-uskp.onrender.com";
 
 
 const navigation = [
@@ -49,9 +50,9 @@ const fetchDevices = async () => {
     setDevicesLoading(true);
     setDevicesError("");
 
-    const response = await fetch(
-      "http://127.0.0.1:5000/api/devices"
-    );
+   const response = await fetch(
+  `${API_BASE_URL}/api/devices`
+);
 
     if (!response.ok) {
       throw new Error("Failed to fetch devices");
@@ -125,7 +126,7 @@ const scanNetwork = async () => {
 
   try {
     const response = await fetch(
-      "http://127.0.0.1:5000/api/network/scan"
+      "https://netsentinel-backend-uskp.onrender.com/api/network/scan"
     );
 
     const data = await response.json();
@@ -177,7 +178,7 @@ const fetchScans = async () => {
     setScansError("");
 
     const response = await fetch(
-      "http://127.0.0.1:5000/api/scans"
+      "https://netsentinel-backend-uskp.onrender.com/api/scans"
     );
 
     if (!response.ok) {
@@ -199,7 +200,7 @@ const fetchAlerts = async () => {
     setAlertsLoading(true);
     setAlertsError("");
 
-    const response = await fetch("http://127.0.0.1:5000/api/alerts");
+    const response = await fetch("https://netsentinel-backend-uskp.onrender.com/api/alerts");
 
     if (!response.ok) {
       throw new Error("Failed to fetch alerts");
@@ -223,7 +224,7 @@ const handleAddAlert = async (event) => {
   }
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/alerts", {
+    const response = await fetch("https://netsentinel-backend-uskp.onrender.com/api/alerts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -253,7 +254,7 @@ const handleAddAlert = async (event) => {
 const handleMarkAlertRead = async (alertId) => {
   try {
     const response = await fetch(
-      `http://127.0.0.1:5000/api/alerts/${alertId}/read`,
+      `https://netsentinel-backend-uskp.onrender.com/api/alerts/${alertId}/read`,
       { method: "PUT" }
     );
 
@@ -272,7 +273,7 @@ const handleDeleteAlert = async (alertId) => {
 
   try {
     const response = await fetch(
-      `http://127.0.0.1:5000/api/alerts/${alertId}`,
+      `https://netsentinel-backend-uskp.onrender.com/api/alerts/${alertId}`,
       { method: "DELETE" }
     );
 
@@ -355,7 +356,7 @@ const handleDeleteDevice = async (deviceId) => {
 
   try {
     const response = await fetch(
-      `http://127.0.0.1:5000/api/devices/${deviceId}`,
+      `https://netsentinel-backend-uskp.onrender.com/api/devices/${deviceId}`,
       {
         method: "DELETE",
       }
@@ -391,7 +392,7 @@ const handleDeleteScan = async (scanId) => {
 
   try {
     const response = await fetch(
-      `http://127.0.0.1:5000/api/scans/${scanId}`,
+      `https://netsentinel-backend-uskp.onrender.com/api/scans/${scanId}`,
       {
         method: "DELETE",
       }
@@ -426,7 +427,7 @@ const handleUpdateDevice = async () => {
     setEditDeviceError("");
 
     const response = await fetch(
-      `http://127.0.0.1:5000/api/devices/${editingDevice.id}`,
+      `https://netsentinel-backend-uskp.onrender.com/api/devices/${editingDevice.id}`,
       {
         method: "PUT",
         headers: {
@@ -514,7 +515,7 @@ const checkUrl = async (event) => {
 
   try {
     const response = await fetch(
-      "http://127.0.0.1:5000/api/predict",
+      "https://netsentinel-backend-uskp.onrender.com/api/predict",
       {
         method: "POST",
         headers: {
