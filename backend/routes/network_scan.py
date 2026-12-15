@@ -351,3 +351,52 @@ def sync_local_network():
     finally:
         if cursor:
             cursor.close()
+
+@network_scan_bp.route("/api/network/devices", methods=["GET"])
+def get_synced_network_devices():
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute("""
+            SELECT
+                mac_address,
+                ip_address,
+                first_seen,
+                last_seen,
+                last_status
+            FROM network_devices
+            ORDER BY last_seen DESC
+        """)
+
+        rows = cursor.fetchall()
+
+        devices = []
+
+        for row in rows:
+            devices.append({
+                "mac_address": row[0],
+                "ip_address": row[1],
+                "first_seen": str(row[2]) if row[2] else None,
+                "last_seen": str(row[3]) if row[3] else None,
+                "status": row[4]
+            })
+
+        return jsonify({
+            "status": "success",
+            "total_devices": len(devices),
+            "devices": devices
+        })
+
+    except Exception as error:
+        print(f"Fetch network devices error: {error}")
+
+        return jsonify({
+            "status": "error",
+            "message": "Could not fetch network devices."
+        }), 500
+
+    finally:
+        if cursor:
+            cursor.close()
