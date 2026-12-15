@@ -15,27 +15,35 @@ def get_network_devices():
 
     system = platform.system()
 
-    if system == "Windows":
-        output = subprocess.check_output(
-            ["arp", "-a"],
-            text=True,
-            encoding="utf-8",
-            errors="ignore"
-        )
-    else:
-        output = subprocess.check_output(
-            ["arp", "-a"],
-            text=True,
-            errors="ignore"
-        )
+    try:
+        if system == "Windows":
+            output = subprocess.check_output(
+                ["arp", "-a"],
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=10
+            )
+        else:
+            output = subprocess.check_output(
+                ["arp", "-a"],
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=10
+            )
+
+    except (FileNotFoundError, subprocess.CalledProcessError,
+            subprocess.TimeoutExpired) as error:
+        print(f"ARP scan unavailable: {error}")
+        return devices
 
     for line in output.splitlines():
         match = re.search(
-            r"(\d{1,3}(?:\.\d{1,3}){3})\s+"
-            r"([0-9a-fA-F-]{17})\s+"
-            r"(dynamic|static)",
-            line,
-            re.IGNORECASE
+            r"(\d{1,3}(?:\.\d{1,3}){3}).*?"
+            r"([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}|"
+            r"[0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})",
+            line
         )
 
         if not match:
@@ -43,7 +51,6 @@ def get_network_devices():
 
         ip = match.group(1)
         mac = match.group(2).replace("-", ":").upper()
-        entry_type = match.group(3).lower()
 
         try:
             ip_obj = ipaddress.ip_address(ip)
@@ -63,10 +70,11 @@ def get_network_devices():
         devices.append({
             "ip_address": ip,
             "mac_address": mac,
-            "entry_type": entry_type
+            "entry_type": "dynamic"
         })
 
     return devices
+
 
 
 @network_scan_bp.route("/api/network/scan", methods=["GET"])
