@@ -6,6 +6,7 @@ from functools import lru_cache
 from urllib.parse import urlparse
 import ipaddress
 import joblib
+import re
 
 phishing_bp = Blueprint("phishing", __name__)
 
@@ -15,14 +16,12 @@ MODEL_PATH = (
     / "phishing_model.joblib"
 )
 
-# Explicitly trusted domains.
-# Maintain this list carefully.
 TRUSTED_DOMAINS = {
     "google.com",
     "github.com",
     "microsoft.com",
     "wikipedia.org",
-    "example.com",  # Reserved example/testing domain
+    "example.com",
 }
 
 
@@ -34,6 +33,36 @@ def is_trusted_domain(hostname):
             return True
 
     return False
+
+
+def is_valid_hostname(hostname):
+    if not hostname or any(char.isspace() for char in hostname):
+        return False
+
+    try:
+        ipaddress.ip_address(hostname)
+        return True
+    except ValueError:
+        pass
+
+    try:
+        ascii_hostname = hostname.encode("idna").decode("ascii")
+        ascii_hostname = ascii_hostname.rstrip(".")
+        labels = ascii_hostname.split(".")
+
+        return (
+            len(ascii_hostname) <= 253
+            and len(labels) >= 2
+            and all(
+                re.fullmatch(
+                    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?",
+                    label
+                )
+                for label in labels
+            )
+        )
+    except UnicodeError:
+        return False
 
 
 @lru_cache(maxsize=1)
@@ -48,6 +77,7 @@ def load_model():
 
 @phishing_bp.route("/api/predict", methods=["POST"])
 def predict_url():
+
     data = request.get_json(silent=True) or {}
     url = str(data.get("url", "")).strip()
 
@@ -57,30 +87,40 @@ def predict_url():
     if len(url) > 2048:
         return jsonify({"error": "URL is too long."}), 400
 
+    if any(char.isspace() for char in url):
+        return jsonify({
+            "error": "Please enter a valid website URL."
+        }), 400
+
     if not urlparse(url).scheme:
         url = "https://" + url
 
-    parsed = urlparse(url)
-
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    try:
+        parsed = urlparse(url)
+        hostname = parsed.hostname
+    except ValueError:
         return jsonify({
             "error": "Please enter a valid HTTP or HTTPS URL."
         }), 400
 
-    hostname = parsed.hostname.lower().rstrip(".")
+    if (
+        parsed.scheme not in ("http", "https")
+        or not is_valid_hostname(hostname)
+    ):
+        return jsonify({
+            "error": "Please enter a valid HTTP or HTTPS URL."
+        }), 400
+
+    hostname = hostname.lower().rstrip(".")
+    cursor = None
 
     try:
-        # Reject malformed hostnames and IP addresses from the
-        # trusted-domain shortcut.
         try:
             ipaddress.ip_address(hostname)
             is_ip_address = True
         except ValueError:
             is_ip_address = False
 
-        cursor = None
-
-        # Trusted-domain match: bypass ML false positives.
         trusted_match = (
             not is_ip_address
             and is_trusted_domain(hostname)
@@ -90,6 +130,7 @@ def predict_url():
             result = "Legitimate"
             confidence = None
             detection_method = "trusted_domain_allowlist"
+
             message = (
                 "Hostname matches the configured trusted-domain "
                 "allowlist. This does not guarantee that every page "
