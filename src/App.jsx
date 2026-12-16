@@ -6,8 +6,18 @@ import {
   Activity, Globe, ArrowUpRight, Menu, X
 } from "lucide-react";
 import "./App.css";
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "https://netsentinel-backend-uskp.onrender.com";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "https://netsentinel-backend-uskp.onrender.com"
+).replace(/\/$/, "");
+
+// All dashboard API calls use cookie-based sessions. Credentials are never stored in localStorage.
+function apiFetch(path, options = {}) {
+  return fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    credentials: "include",
+    headers: { ...(options.headers || {}) },
+  });
+}
 
 const profileMenuItemStyle = {
   display: "block",
@@ -34,8 +44,12 @@ const navigation = [
 ];
 
 
-function App() {
+function DashboardApp({ user, onLogout }) {
   const [activePage, setActivePage] = useState("Dashboard");
+  const displayName = user?.name || "NetSentinel User";
+  const isAdmin = user?.role === "admin";
+  const displayRole = isAdmin ? "Administrator" : "Security Analyst";
+  const userInitials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "NS";
   const [url, setUrl] = useState("");
   const [result, setResult] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -63,9 +77,7 @@ const fetchDevices = async () => {
     setDevicesLoading(true);
     setDevicesError("");
 
-   const response = await fetch(
-  `${API_BASE_URL}/api/devices`
-);
+   const response = await apiFetch("/api/devices");
 
     if (!response.ok) {
       throw new Error("Failed to fetch devices");
@@ -95,9 +107,7 @@ const fetchScans = async () => {
     setScansLoading(true);
     setScansError("");
 
-    const response = await fetch(
-      `${API_BASE_URL}/api/scans`
-    );
+    const response = await apiFetch("/api/scans");
 
     if (!response.ok) {
       throw new Error("Failed to fetch scan history");
@@ -163,7 +173,7 @@ const handleAddDevice = async () => {
     setIsAddingDevice(true);
     setAddDeviceError("");
 
-    const response = await fetch(`${API_BASE_URL}/api/devices`, {
+    const response = await apiFetch("/api/devices", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -207,10 +217,7 @@ const scanNetwork = async () => {
   setNetworkScanMessage("");
 
   try {
-    const response = await fetch(
-
-      "https://netsentinel-backend-uskp.onrender.com/api/network/devices"
-    );
+    const response = await apiFetch("/api/network/devices");
 
     const data = await response.json();
 
@@ -280,7 +287,7 @@ useEffect(() => {
       setAlertsLoading(true);
 
       setAlertsError("");
-      const response = await fetch("https://netsentinel-backend-uskp.onrender.com/api/alerts");
+      const response = await apiFetch("/api/alerts");
 
       if (!response.ok) {
         throw new Error("Failed to fetch alerts");
@@ -306,7 +313,7 @@ const handleAddAlert = async (event) => {
   }
 
   try {
-    const response = await fetch("https://netsentinel-backend-uskp.onrender.com/api/alerts", {
+    const response = await apiFetch("/api/alerts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -335,10 +342,7 @@ const handleAddAlert = async (event) => {
 
 const handleMarkAlertRead = async (alertId) => {
   try {
-    const response = await fetch(
-      `https://netsentinel-backend-uskp.onrender.com/api/alerts/${alertId}/read`,
-      { method: "PUT" }
-    );
+    const response = await apiFetch(`/api/alerts/${alertId}/read`, { method: "PUT" });
 
     if (!response.ok) {
       throw new Error("Failed to update alert");
@@ -354,10 +358,7 @@ const handleDeleteAlert = async (alertId) => {
   if (!window.confirm("Delete this alert?")) return;
 
   try {
-    const response = await fetch(
-      `https://netsentinel-backend-uskp.onrender.com/api/alerts/${alertId}`,
-      { method: "DELETE" }
-    );
+    const response = await apiFetch(`/api/alerts/${alertId}`, { method: "DELETE" });
 
     const data = await response.json();
 
@@ -437,12 +438,7 @@ const handleDeleteDevice = async (deviceId) => {
   if (!confirmDelete) return;
 
   try {
-    const response = await fetch(
-      `https://netsentinel-backend-uskp.onrender.com/api/devices/${deviceId}`,
-      {
-        method: "DELETE",
-      }
-    );
+    const response = await apiFetch(`/api/devices/${deviceId}`, { method: "DELETE" });
 
     const data = await response.json();
 
@@ -473,12 +469,7 @@ const handleDeleteScan = async (scanId) => {
   if (!confirmDelete) return;
 
   try {
-    const response = await fetch(
-      `https://netsentinel-backend-uskp.onrender.com/api/scans/${scanId}`,
-      {
-        method: "DELETE",
-      }
-    );
+    const response = await apiFetch(`/api/scans/${scanId}`, { method: "DELETE" });
 
     const data = await response.json();
 
@@ -508,9 +499,7 @@ const handleUpdateDevice = async () => {
     setIsUpdatingDevice(true);
     setEditDeviceError("");
 
-    const response = await fetch(
-      `https://netsentinel-backend-uskp.onrender.com/api/devices/${editingDevice.id}`,
-      {
+    const response = await apiFetch(`/api/devices/${editingDevice.id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -597,9 +586,7 @@ const checkUrl = async (event) => {
   setIsScanning(true);
 
   try {
-    const response = await fetch(
-      "https://netsentinel-backend-uskp.onrender.com/api/predict",
-      {
+    const response = await apiFetch("/api/predict", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -703,10 +690,10 @@ const checkUrl = async (event) => {
               cursor: "pointer",
               font: "inherit"
             }}
-            aria-label="Open Security Admin profile"
+            aria-label="Open account profile"
           >
-            <div className="avatar">NS</div>
-            <div><strong>Security Admin</strong><small>Administrator</small></div>
+            <div className="avatar">{userInitials}</div>
+            <div><strong>{displayName}</strong><small>{displayRole}</small></div>
           </button>
         </div>
       </aside>
@@ -739,16 +726,15 @@ const checkUrl = async (event) => {
     <div className="notification-popover">
       <div className="notification-popover-heading">
         <strong>Notifications</strong>
-        <button
-  type="button"
-  className="text-button"
-  onClick={() => {
-    console.log("Add Alert clicked");
-    setShowAddAlert(true);
-  }}
->
-  + Add Alert
-</button>
+        {isAdmin && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setShowAddAlert(true)}
+          >
+            + Add Alert
+          </button>
+        )}
       </div>
 
       <div className="notification-item">
@@ -783,7 +769,7 @@ const checkUrl = async (event) => {
                 aria-expanded={profileMenuOpen}
                 style={{ cursor: "pointer", font: "inherit" }}
               >
-                NS
+                {userInitials}
               </button>
 
               {profileMenuOpen && (
@@ -803,8 +789,8 @@ const checkUrl = async (event) => {
                   }}
                 >
                   <div style={{ padding: "8px 10px", borderBottom: "1px solid #263548", marginBottom: "6px" }}>
-                    <strong style={{ display: "block" }}>Security Admin</strong>
-                    <small style={{ color: "#94a3b8" }}>Administrator</small>
+                    <strong style={{ display: "block" }}>{displayName}</strong>
+                    <small style={{ color: "#94a3b8" }}>{displayRole}</small>
                   </div>
                   <button
                     type="button"
@@ -835,6 +821,14 @@ const checkUrl = async (event) => {
                     style={profileMenuItemStyle}
                   >
                     Close Menu
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={onLogout}
+                    style={{ ...profileMenuItemStyle, color: "#fca5a5" }}
+                  >
+                    Log Out
                   </button>
                 </div>
               )}
@@ -886,21 +880,19 @@ const checkUrl = async (event) => {
 
               <div style={{ display: "flex", alignItems: "center", gap: "14px", margin: "24px 0" }}>
                 <div className="avatar" style={{ width: "54px", height: "54px", display: "grid", placeItems: "center", borderRadius: "12px", fontWeight: 700 }}>
-                  NS
+                  {userInitials}
                 </div>
                 <div>
-                  <strong style={{ display: "block", fontSize: "17px" }}>Security Admin</strong>
-                  <span style={{ color: "#94a3b8", fontSize: "13px" }}>Administrator</span>
+                  <strong style={{ display: "block", fontSize: "17px" }}>{displayName}</strong>
+                  <span style={{ color: "#94a3b8", fontSize: "13px" }}>{displayRole}</span>
                 </div>
               </div>
 
               <div style={{ borderTop: "1px solid #263548", paddingTop: "14px", lineHeight: 1.9, fontSize: "14px" }}>
                 <p style={{ margin: "4px 0" }}><strong>Project:</strong> NetSentinel</p>
-                <p style={{ margin: "4px 0" }}><strong>Role:</strong> Network Security Administrator</p>
-                <p style={{ margin: "4px 0" }}><strong>Account type:</strong> Demo profile</p>
-                <p style={{ margin: "4px 0", color: "#94a3b8", fontSize: "12px" }}>
-                  This dashboard currently uses a display profile; login and account management are not connected.
-                </p>
+                <p style={{ margin: "4px 0" }}><strong>Email:</strong> {user?.email}</p>
+                <p style={{ margin: "4px 0" }}><strong>Role:</strong> {displayRole}</p>
+                <p style={{ margin: "4px 0" }}><strong>Account type:</strong> Registered account</p>
               </div>
 
               <button
@@ -1224,12 +1216,14 @@ const checkUrl = async (event) => {
       {networkDevices.length} Devices
     </span>
 
-    <button
-      className="add-device-btn"
-      onClick={() => setShowAddDevice(true)}
-    >
-      + Add Device
-    </button>
+    {isAdmin && (
+      <button
+        className="add-device-btn"
+        onClick={() => setShowAddDevice(true)}
+      >
+        + Add Device
+      </button>
+    )}
   </div>
 </div>
 
@@ -1320,28 +1314,30 @@ const checkUrl = async (event) => {
     View Details
   </button>
 
-<button
-  className="text-button"
-  onClick={() => {
-    setEditingDevice(device);
-    setEditDeviceName(device.name);
-    setEditDeviceIP(device.ip);
-    setEditDeviceType(device.type);
-    setEditDeviceError("");
-    setShowEditDevice(true);
-  }}
->
-  Edit
-</button>
-
-
-  <button
-    className="text-button"
-    onClick={() => handleDeleteDevice(device.id)}
-    style={{ color: "#ef4444", marginLeft: "12px" }}
-  >
-    Delete
-  </button>
+{isAdmin && (
+  <>
+    <button
+      className="text-button"
+      onClick={() => {
+        setEditingDevice(device);
+        setEditDeviceName(device.name);
+        setEditDeviceIP(device.ip);
+        setEditDeviceType(device.type);
+        setEditDeviceError("");
+        setShowEditDevice(true);
+      }}
+    >
+      Edit
+    </button>
+    <button
+      className="text-button"
+      onClick={() => handleDeleteDevice(device.id)}
+      style={{ color: "#ef4444", marginLeft: "12px" }}
+    >
+      Delete
+    </button>
+  </>
+)}
 </td>
 
               </tr>
@@ -1391,7 +1387,7 @@ const checkUrl = async (event) => {
         <p>Source: MySQL Database</p>
       </section>
     )}
-    {showAddDevice && (
+    {isAdmin && showAddDevice && (
   <div className="device-modal-overlay">
     <div className="device-modal">
       <div className="device-modal-header">
@@ -1455,7 +1451,7 @@ const checkUrl = async (event) => {
   </div>
 )}
 
-{showEditDevice && (
+{isAdmin && showEditDevice && (
   <div className="device-modal-overlay">
     <div className="device-modal">
       <div className="device-modal-header">
@@ -1526,12 +1522,14 @@ const checkUrl = async (event) => {
         <p>Monitor and manage network security alerts.</p>
       </div>
 
-      <button
-        className="text-button"
-        onClick={() => setShowAddAlert(!showAddAlert)}
-      >
-        + Add Alert
-      </button>
+      {isAdmin && (
+        <button
+          className="text-button"
+          onClick={() => setShowAddAlert(!showAddAlert)}
+        >
+          + Add Alert
+        </button>
+      )}
     </div>
 
     <div className="report-stats">
@@ -1550,7 +1548,7 @@ const checkUrl = async (event) => {
     </div>
 
     
-{showAddAlert && (
+{isAdmin && showAddAlert && (
   <form className="panel alert-form" onSubmit={handleAddAlert}>
     <h3>Create Security Alert</h3>
 
@@ -1668,12 +1666,14 @@ const checkUrl = async (event) => {
                 </button>
               )}
 
-              <button
-                className="text-button"
-                onClick={() => handleDeleteAlert(item.id)}
-              >
-                Delete
-              </button>
+              {isAdmin && (
+                <button
+                  className="text-button"
+                  onClick={() => handleDeleteAlert(item.id)}
+                >
+                  Delete
+                </button>
+              )}
             </div>
           ))
       )}
@@ -1804,12 +1804,14 @@ const checkUrl = async (event) => {
         </td>
 
 <td>
-  <button
-    className="text-button"
-    onClick={() => handleDeleteScan(scan.id)}
-  >
-    Delete
-  </button>
+  {isAdmin && (
+    <button
+      className="text-button"
+      onClick={() => handleDeleteScan(scan.id)}
+    >
+      Delete
+    </button>
+  )}
 </td>
 
       </tr>
@@ -1991,6 +1993,135 @@ function Metric({ icon: Icon, label, value, detail, tone }) {
       <div className="metric-detail">{detail}</div>
     </div>
   );
+}
+
+function AuthScreen({ onAuthenticated, connectionError }) {
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+
+    if (mode === "signup") {
+      if (!name.trim()) return setError("Please enter your full name.");
+      if (password.length < 8) return setError("Password must be at least 8 characters.");
+      if (password !== confirmPassword) return setError("Passwords do not match.");
+    }
+
+    if (!email.trim() || !password) return setError("Enter your email and password.");
+
+    setBusy(true);
+    try {
+      const response = await apiFetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Authentication failed.");
+      onAuthenticated(data.user);
+    } catch (requestError) {
+      setError(requestError.message || "Could not connect to NetSentinel.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="auth-shell">
+      <section className="auth-card">
+        <div className="auth-brand-mark"><Shield size={28} /></div>
+        <div className="auth-brand-name">Net<span>Sentinel</span></div>
+        <p className="auth-subtitle">Network Security Operations Center</p>
+        <h1>{mode === "login" ? "Welcome back" : "Create your account"}</h1>
+        <p className="auth-intro">{mode === "login" ? "Sign in to securely access your network dashboard." : "Register to start monitoring your network with NetSentinel."}</p>
+
+        {connectionError && <div className="auth-alert">{connectionError}</div>}
+        {error && <div className="auth-alert" role="alert">{error}</div>}
+
+        <div className="auth-tabs" role="tablist" aria-label="Authentication options">
+          <button type="button" className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Login</button>
+          <button type="button" className={mode === "signup" ? "active" : ""} onClick={() => { setMode("signup"); setError(""); }}>Sign Up</button>
+        </div>
+
+        <form className="auth-form" onSubmit={submit}>
+          {mode === "signup" && (
+            <label>Full name
+              <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" maxLength={80} required />
+            </label>
+          )}
+          <label>Email address
+            <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" maxLength={255} required />
+          </label>
+          <label>Password
+            <input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" maxLength={128} required />
+          </label>
+          {mode === "signup" && (
+            <label>Confirm password
+              <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter password" maxLength={128} required />
+            </label>
+          )}
+          <button className="auth-submit" type="submit" disabled={busy}>
+            {busy ? "Please wait..." : mode === "login" ? "Login to Dashboard" : "Create Account"}
+          </button>
+        </form>
+
+        <p className="auth-security-note"><span /> Passwords are securely hashed. Login sessions use protected HTTP-only cookies.</p>
+        <p className="auth-footnote">Public sign-ups receive a standard user role. Administrator access is granted separately.</p>
+      </section>
+    </main>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [connectionError, setConnectionError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiFetch("/api/auth/me")
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || "Could not verify your session.");
+        if (active && data.authenticated) setUser(data.user);
+      })
+      .catch((error) => {
+        if (active) setConnectionError(`Backend connection issue: ${error.message}`);
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setUser(null);
+    }
+  };
+
+  if (checkingSession) {
+    return <main className="auth-loading"><div className="auth-spinner" /><p>Checking secure session...</p></main>;
+  }
+
+  if (!user) {
+    return <AuthScreen onAuthenticated={(nextUser) => { setConnectionError(""); setUser(nextUser); }} connectionError={connectionError} />;
+  }
+
+  return <DashboardApp user={user} onLogout={handleLogout} />;
 }
 
 export default App;
