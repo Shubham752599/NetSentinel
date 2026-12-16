@@ -16,7 +16,23 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 # Enable frontend communication
-CORS(app)
+# Allow only the deployed frontend and local development origins
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": [
+                "https://netsentinel-frontend-bpb6.onrender.com",
+                "http://localhost:5173",
+                "http://localhost:5174",
+                "http://localhost:5175",
+                "http://localhost:5176",
+                "http://127.0.0.1:5173",
+                "http://127.0.0.1:5176"
+            ]
+        }
+    }
+)
 
 # Initialize shared MySQL connection
 mysql.init_app(app)
