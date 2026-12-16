@@ -9,6 +9,19 @@ import "./App.css";
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "https://netsentinel-backend-uskp.onrender.com";
 
+const profileMenuItemStyle = {
+  display: "block",
+  width: "100%",
+  padding: "10px",
+  border: "none",
+  borderRadius: "7px",
+  background: "transparent",
+  color: "#e2e8f0",
+  textAlign: "left",
+  cursor: "pointer",
+  fontSize: "14px"
+};
+
 
 const navigation = [
   { name: "Dashboard", icon: LayoutDashboard },
@@ -122,6 +135,8 @@ const [emailReports, setEmailReports] = useState(false);
 const [settingsSaved, setSettingsSaved] = useState(false);
 
 const [notificationsOpen, setNotificationsOpen] = useState(false);
+const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+const [showProfile, setShowProfile] = useState(false);
 const [newDeviceName, setNewDeviceName] = useState("");
 const [newDeviceIP, setNewDeviceIP] = useState("");
 const [newDeviceType, setNewDeviceType] = useState("Workstation");
@@ -545,6 +560,7 @@ const handleUpdateDevice = async () => {
 
 
 
+
 const checkUrl = async (event) => {
   event.preventDefault();
 
@@ -600,17 +616,30 @@ const checkUrl = async (event) => {
       throw new Error(data.error || "Prediction failed.");
     }
 
-    const confidence = Number(data.confidence).toFixed(2);
+    const confidence =
+      data.confidence !== null && data.confidence !== undefined
+        ? `${Number(data.confidence).toFixed(2)}%`
+        : null;
 
     if (data.is_phishing) {
       setResult(
-        `⚠️ PHISHING DETECTED! ML confidence: ${confidence}%. ` +
-        "Avoid opening this suspicious URL."
+        `⚠️ PHISHING DETECTED! ${
+          confidence
+            ? `ML confidence: ${confidence}. `
+            : ""
+        }Avoid opening this suspicious URL.`
+      );
+    } else if (data.detection_method === "trusted_domain_allowlist") {
+      setResult(
+        "✅ Trusted-domain match. This hostname matches the configured trusted-domain list. However, this does not guarantee that every page or link is safe."
       );
     } else {
       setResult(
-        `No phishing pattern detected. ML confidence: ${confidence}%. ` +
-        "This does not guarantee that the website is safe."
+        `No phishing pattern detected. ${
+          confidence
+            ? `ML confidence: ${confidence}. `
+            : ""
+        }This does not guarantee that the website is safe.`
       );
     }
 
@@ -623,9 +652,6 @@ const checkUrl = async (event) => {
     setIsScanning(false);
   }
 };
-
-
-
 
   return (
     <div className="app-shell">
@@ -664,10 +690,24 @@ const checkUrl = async (event) => {
             <span className="status-dot" />
             <div><strong>System Status</strong><small>Frontend running</small></div>
           </div>
-          <div className="profile">
+          <button
+            type="button"
+            className="profile"
+            onClick={() => setShowProfile(true)}
+            style={{
+              width: "100%",
+              border: "none",
+              background: "transparent",
+              color: "inherit",
+              textAlign: "left",
+              cursor: "pointer",
+              font: "inherit"
+            }}
+            aria-label="Open Security Admin profile"
+          >
             <div className="avatar">NS</div>
             <div><strong>Security Admin</strong><small>Administrator</small></div>
-          </div>
+          </button>
         </div>
       </aside>
 
@@ -734,9 +774,146 @@ const checkUrl = async (event) => {
   )}
 </div>
 
-            <div className="top-avatar">NS</div>
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                className="top-avatar"
+                onClick={() => setProfileMenuOpen((open) => !open)}
+                aria-label="Open account menu"
+                aria-expanded={profileMenuOpen}
+                style={{ cursor: "pointer", font: "inherit" }}
+              >
+                NS
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 12px)",
+                    right: 0,
+                    width: "210px",
+                    padding: "10px",
+                    border: "1px solid #263548",
+                    borderRadius: "12px",
+                    background: "#111a27",
+                    boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
+                    zIndex: 1000
+                  }}
+                >
+                  <div style={{ padding: "8px 10px", borderBottom: "1px solid #263548", marginBottom: "6px" }}>
+                    <strong style={{ display: "block" }}>Security Admin</strong>
+                    <small style={{ color: "#94a3b8" }}>Administrator</small>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowProfile(true);
+                      setProfileMenuOpen(false);
+                    }}
+                    style={profileMenuItemStyle}
+                  >
+                    View Profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActivePage("Settings");
+                      setProfileMenuOpen(false);
+                    }}
+                    style={profileMenuItemStyle}
+                  >
+                    Settings
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setProfileMenuOpen(false)}
+                    style={profileMenuItemStyle}
+                  >
+                    Close Menu
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
+
+        {showProfile && (
+          <div
+            onClick={() => setShowProfile(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(2, 6, 23, 0.72)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "20px",
+              zIndex: 2000
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="profile-dialog-title"
+              onClick={(event) => event.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: "420px",
+                padding: "26px",
+                border: "1px solid #263548",
+                borderRadius: "18px",
+                background: "#111a27",
+                color: "#e2e8f0",
+                boxShadow: "0 20px 60px rgba(0,0,0,0.45)"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                <h2 id="profile-dialog-title" style={{ margin: 0 }}>Profile Details</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowProfile(false)}
+                  aria-label="Close profile"
+                  style={{ ...profileMenuItemStyle, width: "auto", fontSize: "20px", padding: "4px 8px" }}
+                >
+                  ×
+                </button>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "14px", margin: "24px 0" }}>
+                <div className="avatar" style={{ width: "54px", height: "54px", display: "grid", placeItems: "center", borderRadius: "12px", fontWeight: 700 }}>
+                  NS
+                </div>
+                <div>
+                  <strong style={{ display: "block", fontSize: "17px" }}>Security Admin</strong>
+                  <span style={{ color: "#94a3b8", fontSize: "13px" }}>Administrator</span>
+                </div>
+              </div>
+
+              <div style={{ borderTop: "1px solid #263548", paddingTop: "14px", lineHeight: 1.9, fontSize: "14px" }}>
+                <p style={{ margin: "4px 0" }}><strong>Project:</strong> NetSentinel</p>
+                <p style={{ margin: "4px 0" }}><strong>Role:</strong> Network Security Administrator</p>
+                <p style={{ margin: "4px 0" }}><strong>Account type:</strong> Demo profile</p>
+                <p style={{ margin: "4px 0", color: "#94a3b8", fontSize: "12px" }}>
+                  This dashboard currently uses a display profile; login and account management are not connected.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setShowProfile(false)}
+                style={{ marginTop: "20px", width: "100%" }}
+              >
+                Done
+              </button>
+            </section>
+          </div>
+        )}
 
         <section className="page-content">
           <div className="page-heading">
@@ -1791,8 +1968,9 @@ const checkUrl = async (event) => {
 )}
 
         <p className="disclaimer">
-          Demo interface only. No ML model is connected.
-        </p>
+  AI-powered URL analysis using a trained Machine Learning model.
+  Predictions are indicative and do not guarantee website safety.
+</p>
       </form>
     )}
   </section>
