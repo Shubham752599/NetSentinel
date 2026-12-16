@@ -109,9 +109,10 @@ def scan_network():
 
         # Mark devices not found in this scan
         cursor.execute("""
-            UPDATE network_devices
-            SET last_status = 'Not seen in latest scan'
-        """)
+    UPDATE network_devices
+    SET last_status = 'Offline'
+    WHERE last_status = 'Online'
+""")
 
         for device in devices:
             mac = device["mac_address"]
@@ -128,7 +129,7 @@ def scan_network():
                     "ip_address": ip
                 })
 
-            elif previous_status != "Seen":
+            elif previous_status != "Online":
                 event_type = "SEEN_AGAIN"
 
                 events.append({
@@ -140,12 +141,13 @@ def scan_network():
             # Insert or update device
             cursor.execute("""
                 INSERT INTO network_devices
-                (mac_address, ip_address, first_seen, last_seen, last_status)
-                VALUES (%s, %s, %s, %s, 'Seen')
-                ON DUPLICATE KEY UPDATE
-                    ip_address = VALUES(ip_address),
-                    last_seen = VALUES(last_seen),
-                    last_status = 'Seen'
+(mac_address, ip_address, first_seen, last_seen, last_status, missed_scans)
+VALUES (%s, %s, %s, %s, 'Online', 0)
+ON DUPLICATE KEY UPDATE
+    ip_address = VALUES(ip_address),
+    last_seen = VALUES(last_seen),
+    last_status = 'Online',
+    missed_scans = 0
             """, (mac, ip, scan_time, scan_time))
 
             # Save detection event and create alert
@@ -185,7 +187,7 @@ def scan_network():
             "devices": [
                 {
                     **device,
-                    "status": "Seen"
+                    "status": "Online"
                 }
                 for device in devices
             ],
@@ -206,6 +208,7 @@ def scan_network():
             cursor.close()
 
 @network_scan_bp.route("/api/network/sync", methods=["POST"])
+
 def sync_local_network():
     expected_token = os.getenv("LOCAL_SCANNER_TOKEN")
     provided_token = request.headers.get("X-Scanner-Token", "")
@@ -227,18 +230,46 @@ def sync_local_network():
             "message": "Invalid devices list."
         }), 400
 
+    # Validate scan metadata before counting missing devices.
+    try:
+        local_ip = ipaddress.ip_address(data.get("local_ip", ""))
+        current_network = ipaddress.ip_network(
+            data.get("network", ""),
+            strict=False
+        )
+
+        if (
+            not local_ip.is_private
+            or local_ip not in current_network
+            or not current_network.is_private
+        ):
+            raise ValueError("Invalid scan network.")
+
+    except (ValueError, TypeError):
+        return jsonify({
+            "status": "error",
+            "message": "Valid local_ip and network are required."
+        }), 400
+
     cursor = None
 
     try:
         scan_time = datetime.now()
         valid_devices = []
+        detected_macs = set()
 
+        # Validate discovered devices.
         for device in devices:
             if not isinstance(device, dict):
                 continue
 
             ip = device.get("ip_address", "")
-            mac = device.get("mac_address", "").replace("-", ":").upper()
+            raw_mac = device.get("mac_address", "")
+
+            if not isinstance(raw_mac, str):
+                continue
+
+            mac = raw_mac.replace("-", ":").upper()
 
             try:
                 ip_obj = ipaddress.ip_address(ip)
@@ -256,6 +287,11 @@ def sync_local_network():
             if mac == "FF:FF:FF:FF:FF:FF":
                 continue
 
+            if mac in detected_macs:
+                continue
+
+            detected_macs.add(mac)
+
             valid_devices.append({
                 "ip_address": str(ip_obj),
                 "mac_address": mac
@@ -263,38 +299,54 @@ def sync_local_network():
 
         cursor = mysql.connection.cursor()
 
+        # Fetch previous device information.
         cursor.execute("""
-            SELECT mac_address, last_status
+            SELECT mac_address, ip_address, last_status, missed_scans
             FROM network_devices
         """)
 
-        previous_records = {
-            row[0]: row[1]
-            for row in cursor.fetchall()
-        }
+        previous_records = {}
+
+        for row in cursor.fetchall():
+            previous_records[row[0]] = {
+                "ip": row[1],
+                "status": row[2],
+                "missed_scans": row[3] or 0
+            }
 
         events = []
 
+        # Process currently detected devices.
         for device in valid_devices:
             mac = device["mac_address"]
             ip = device["ip_address"]
 
-            previous_status = previous_records.get(mac)
+            previous = previous_records.get(mac)
+            previous_status = previous["status"] if previous else None
 
             cursor.execute("""
                 INSERT INTO network_devices
-                (mac_address, ip_address, first_seen, last_seen, last_status)
-                VALUES (%s, %s, %s, %s, 'Seen')
+                (
+                    mac_address,
+                    ip_address,
+                    first_seen,
+                    last_seen,
+                    last_status,
+                    missed_scans
+                )
+                VALUES (%s, %s, %s, %s, 'Online', 0)
                 ON DUPLICATE KEY UPDATE
                     ip_address = VALUES(ip_address),
                     last_seen = VALUES(last_seen),
-                    last_status = 'Seen'
+                    last_status = 'Online',
+                    missed_scans = 0
             """, (mac, ip, scan_time, scan_time))
 
-            if previous_status is None or previous_status != "Seen":
+            # New device or a device returning after going offline.
+            if previous is None or previous_status == "Offline":
                 event_type = (
                     "NEW_DEVICE"
-                    if previous_status is None
+                    if previous is None
                     else "SEEN_AGAIN"
                 )
 
@@ -310,15 +362,84 @@ def sync_local_network():
                     "mac_address": mac
                 })
 
+                alert_title = (
+                    "New Local Network Device Detected"
+                    if event_type == "NEW_DEVICE"
+                    else "Network Device Online Again"
+                )
+
                 cursor.execute("""
                     INSERT INTO alerts (title, message, severity)
                     VALUES (%s, %s, %s)
                 """, (
-                    "New Local Network Device Detected",
-                    f"Device detected. IP: {ip}, MAC: {mac}",
+                    alert_title,
+                    f"Device is online. IP: {ip}, MAC: {mac}",
                     "Medium"
                 ))
 
+        # Check previously known devices that were not detected.
+        for mac, previous in previous_records.items():
+
+            if mac in detected_macs:
+                continue
+
+            # Only track devices belonging to the current scanned network.
+            try:
+                previous_ip = ipaddress.ip_address(previous["ip"])
+
+                if previous_ip not in current_network:
+                    continue
+
+            except (ValueError, TypeError):
+                continue
+
+            new_missed_count = previous["missed_scans"] + 1
+
+            if (
+                new_missed_count >= 3
+                and previous["status"] != "Offline"
+            ):
+                cursor.execute("""
+                    UPDATE network_devices
+                    SET missed_scans = %s,
+                        last_status = 'Offline'
+                    WHERE mac_address = %s
+                """, (new_missed_count, mac))
+
+                cursor.execute("""
+                    INSERT INTO network_device_events
+                    (mac_address, ip_address, event_type, event_time)
+                    VALUES (%s, %s, %s, %s)
+                """, (
+                    mac,
+                    previous["ip"],
+                    "DEVICE_OFFLINE",
+                    scan_time
+                ))
+
+                events.append({
+                    "event_type": "DEVICE_OFFLINE",
+                    "ip_address": previous["ip"],
+                    "mac_address": mac
+                })
+
+                cursor.execute("""
+                    INSERT INTO alerts (title, message, severity)
+                    VALUES (%s, %s, %s)
+                """, (
+                    "Network Device Offline",
+                    f"Device not detected in 3 consecutive scans. IP: {previous['ip']}, MAC: {mac}",
+                    "Medium"
+                ))
+
+            else:
+                cursor.execute("""
+                    UPDATE network_devices
+                    SET missed_scans = %s
+                    WHERE mac_address = %s
+                """, (new_missed_count, mac))
+
+        # Save scan history.
         cursor.execute("""
             INSERT INTO network_scan_history
             (scan_time, total_devices, discovery_method)
@@ -352,6 +473,7 @@ def sync_local_network():
         if cursor:
             cursor.close()
 
+
 @network_scan_bp.route("/api/network/devices", methods=["GET"])
 def get_synced_network_devices():
     cursor = None
@@ -365,7 +487,8 @@ def get_synced_network_devices():
                 ip_address,
                 first_seen,
                 last_seen,
-                last_status
+                last_status,
+                missed_scans
             FROM network_devices
             ORDER BY last_seen DESC
         """)
@@ -380,7 +503,8 @@ def get_synced_network_devices():
                 "ip_address": row[1],
                 "first_seen": str(row[2]) if row[2] else None,
                 "last_seen": str(row[3]) if row[3] else None,
-                "status": row[4]
+                "status": row[4],
+                "missed_scans": row[5]
             })
 
         return jsonify({

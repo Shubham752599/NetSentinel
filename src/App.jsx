@@ -77,6 +77,29 @@ setNetworkDevices(formattedDevices);
   }
 };
 
+const fetchScans = async () => {
+  try {
+    setScansLoading(true);
+    setScansError("");
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/scans`
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch scan history");
+    }
+
+    const data = await response.json();
+    setScanHistory(data);
+
+  } catch (error) {
+    setScansError(error.message);
+  } finally {
+    setScansLoading(false);
+  }
+};
+
 
 useEffect(() => {
   fetchDevices();
@@ -162,38 +185,57 @@ const [networkScanTime, setNetworkScanTime] = useState("");
 const [isNetworkScanning, setIsNetworkScanning] = useState(false);
 const [networkScanMessage, setNetworkScanMessage] = useState("");
 const [autoRefresh, setAutoRefresh] = useState(false);
+
+
 const scanNetwork = async () => {
   setIsNetworkScanning(true);
   setNetworkScanMessage("");
 
   try {
     const response = await fetch(
-      "https://netsentinel-backend-uskp.onrender.com/api/network/scan"
+
+      "https://netsentinel-backend-uskp.onrender.com/api/network/devices"
     );
 
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || "Network scan failed.");
+
+      throw new Error(data.message || "Failed to fetch cloud devices.");
     }
 
-    const currentDevices = data.devices || [];
-    const events = data.events || [];
+    const currentDevices = (data.devices || []).map((device, index) => ({
+      ...device,
+      id: `cloud-${device.mac_address}`,
+      name: `Discovered Device ${index + 1}`,
+      ip: device.ip_address,
+      type: "Network Device",
+      entry_type: "Cloud Scanner",
+      status: device.status || "Seen",
+      mac: device.mac_address,
+
+    }));
+
 
     setDiscoveredDevices(currentDevices);
-    setNetworkScanTime(data.scan_time || "");
 
-    if (events.length > 0) {
+    if (currentDevices.length > 0) {
+      setNetworkScanTime(currentDevices[0].last_seen || "");
+
+
+
       setNetworkScanMessage(
-        `${events.length} network device event(s) detected. Security alerts saved.`
-      );
 
-      await fetchAlerts();
+        `Cloud devices loaded successfully. ${currentDevices.length} device(s) found.`
+      );
     } else {
-      setNetworkScanMessage(
-        `Network scan completed. ${currentDevices.length} device(s) found. No new device events.`
-      );
+      setNetworkScanTime("");
+
+      setNetworkScanMessage("No cloud-discovered devices found yet.");
     }
+
+    await fetchAlerts();
+
 
   } catch (error) {
     setNetworkScanMessage(`Error: ${error.message}`);
@@ -201,10 +243,14 @@ const scanNetwork = async () => {
     setIsNetworkScanning(false);
   }
 };
+// Page open hone par cloud devices load honge
+useEffect(() => {
+  scanNetwork();
+}, []);
+
+// Auto Monitoring
 useEffect(() => {
   if (!autoRefresh) return;
-
-  scanNetwork();
 
   const interval = setInterval(() => {
     scanNetwork();
@@ -213,49 +259,28 @@ useEffect(() => {
   return () => clearInterval(interval);
 }, [autoRefresh]);
 
-const fetchScans = async () => {
-  
-  try {
-    setScansLoading(true);
-    setScansError("");
 
-    const response = await fetch(
-      "https://netsentinel-backend-uskp.onrender.com/api/scans"
-    );
+  async function fetchAlerts() {
+    try {
+      setAlertsLoading(true);
 
-    if (!response.ok) {
-      throw new Error("Failed to fetch scan history");
+      setAlertsError("");
+      const response = await fetch("https://netsentinel-backend-uskp.onrender.com/api/alerts");
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch alerts");
+
+      }
+
+      const data = await response.json();
+      setAlerts(data);
+    } catch (error) {
+      setAlertsError(error.message);
+    } finally {
+      setAlertsLoading(false);
     }
 
-    const data = await response.json();
-    setScanHistory(data);
-
-  } catch (error) {
-    setScansError(error.message);
-  } finally {
-    setScansLoading(false);
   }
-};
-
-const fetchAlerts = async () => {
-  try {
-    setAlertsLoading(true);
-    setAlertsError("");
-
-    const response = await fetch("https://netsentinel-backend-uskp.onrender.com/api/alerts");
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch alerts");
-    }
-
-    const data = await response.json();
-    setAlerts(data);
-  } catch (error) {
-    setAlertsError(error.message);
-  } finally {
-    setAlertsLoading(false);
-  }
-};
 
 const handleAddAlert = async (event) => {
   event.preventDefault();
